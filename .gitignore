@@ -1,0 +1,10 @@
+# Nur die zur Veröffentlichung vorgesehenen Quellen berücksichtigen.
+# Auch neu erzeugte Zugangsdaten, Sitzungen, Konfigurationen, Sicherungen,
+# Protokolle, virtuelle Umgebungen und ZIP-Dateien bleiben dadurch lokal.
+*
+!/.gitignore
+!/README.md
+!/ANLEITUNG.txt
+!/LICENSE
+!/einrichten.sh
+!/bruecke.py

@@ -1,0 +1,101 @@
+Audi an openWB über einen Raspberry Pi
+======================================
+
+Die Brücke liest Ladestand und elektrische Restreichweite über den
+inoffiziellen Audi-Connector für CarConnectivity. Sie braucht Internet
+und ein eigenes myAudi-Konto mit Zugriff auf das Fahrzeug. Prüfe zuerst,
+ob myAudi aktuelle Werte zeigt. Ein VW-Data-Act-Abo ist nicht erforderlich.
+Änderungen bei Audi können die Anmeldung oder den Abruf unterbrechen.
+
+1. Vorbereitung auf dem Raspberry Pi
+
+Geeignet für Debian 13 oder Raspberry Pi OS mit Python 3.11 bis 3.13,
+systemd und einer normalen Benutzeranmeldung per SSH. Reserviere für Pi
+und openWB feste IPv4-Adressen im Router. Nutze ein vertrauenswürdiges
+Heimnetz. HTTP ist unverschlüsselt, die IP-Filterung allein ist keine
+sichere Anmeldung. Keine Portfreigabe im Router einrichten.
+
+Kopiere Audi-openWB.zip ins eigene Home-Verzeichnis und führe aus
+
+    sudo apt update
+    sudo apt install -y python3-venv git unzip curl
+    cd ~
+    unzip Audi-openWB.zip
+    cd Audi-openWB
+    bash einrichten.sh
+
+2. Einrichten
+
+Starte das Skript ohne sudo. Es lädt den Audi-Connector von GitHub
+(foobar26/CarConnectivity-connector-audi, Stand 828f576) und Python-Pakete
+in eine eigene virtuelle Umgebung. Trage erst die IP des Pi und dann die
+der Wallbox ein. Für die weiteren Fragen kannst du mit Enter den angezeigten
+Vorschlag übernehmen. Wähle bei belegtem Port einen anderen freien Port.
+
+Öffne den angezeigten Anmeldelink in einem privaten Browserfenster auf
+deinem eigenen Rechner. Prüfe die Adresse des VW-Anmeldedienstes
+(group.identity.vwgroup.io). Melde dich dort mit deinem myAudi-Konto an.
+Für die Rückleitung muss Port 8080 auf deinem Rechner frei sein.
+Eine Fehlermeldung im Browser bei localhost:8080/myaudi-callback ist
+erwartet. Kopiere die vollständige Rückleitungsadresse aus der Adresszeile
+nur in die wartende Eingabe im eigenen Terminal und drücke Enter.
+Die Eingabe bleibt unsichtbar. Link, Rückleitung und Token geheim halten.
+Ignoriere die optionalen MQTT-Installationshinweise des Login-Helfers.
+
+Wähle die Nummer deines Fahrzeugs anhand der FIN-Endung. Bei gleichen
+Endungen bricht die Einrichtung ab. Bei der Frage zum Autostart
+aktiviert j den dauerhaften systemd-Benutzermanager für dein Konto.
+Das betrifft auch andere aktivierte Benutzerdienste. Ohne diese Option
+kann der Dienst nach der letzten Abmeldung enden.
+
+3. In openWB
+
+Unter Konfiguration → Fahrzeuge das eigene Fahrzeug öffnen, als SoC-Modul
+„HTTP SOC Module“ wählen. Die beim Einrichten ausgegebenen URLs eintragen.
+
+    SoC URL                  http://PI-IP:PORT/soc
+    Reichweiten URL          http://PI-IP:PORT/range
+    SoC direkt aus Fahrzeug auslesen           Nein
+    SoC während der Ladung berechnen           Nein
+    Während der Ladung                        5 Minuten
+    Ohne laufende Ladung                      15 Minuten
+
+Speichern und das Fahrzeug am Ladepunkt auswählen. Die Reichweite ist
+optional. Falls /range keinen Wert liefert, das Feld leer lassen.
+Anstelle von PI-IP und PORT die tatsächlichen Werte einsetzen.
+Das Abfrageintervall der Wallbox ändert die Audi-Abfrage des Pi nicht.
+
+4. Test und Wartung
+
+Auf dem Pi nach etwa einer Minute prüfen
+
+    curl -i http://PI-IP:PORT/status
+    curl -i http://PI-IP:PORT/soc
+    curl -i http://PI-IP:PORT/range
+
+/status zeigt auch ältere Messungen mit Zeitstempel. /soc und /range
+liefern jeweils eine Zahl oder HTTP 503 bei fehlenden oder veralteten
+Werten. Ein abgestelltes Auto kann länger keine neuen Messungen melden.
+Nach mehr als drei Abfrageintervallen ohne Erfolg sperrt die Brücke
+die Zahlen ebenfalls. Für ein verbindliches Ladelimit das Fahrzeug nutzen.
+HTTP 403 bedeutet, dass die anfragende IP nicht zugelassen ist.
+
+    systemctl --user status audi-openwb.service
+    journalctl --user -u audi-openwb.service -n 20 --no-pager
+
+Bei OSError zuerst die lokale Adresse und den Port prüfen. Für Änderungen
+oder eine erneute Anmeldung im entpackten Ordner ausführen
+
+    systemctl --user stop audi-openwb.service
+    bash einrichten.sh
+
+Für eine neue Anmeldung j wählen. Bei Abbruch bleibt der Dienst gestoppt.
+Zum dauerhaften Abschalten genügt
+
+    systemctl --user disable --now audi-openwb.service
+
+Der private Ordner ~/.local/share/audi-openwb enthält unter anderem
+Zugangstoken, Sitzung und Einstellungen samt FIN-Prüfsumme. Abschalten
+löscht diese Dateien nicht. Behandle auch Sicherungen als vertraulich.
+Nur das ursprüngliche ZIP weitergeben. Keine Protokolle, Screenshots
+der Anmeldung, Zugangsdaten oder privaten Installationsordner versenden.
